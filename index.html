@@ -1,0 +1,162 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A Gallery of You</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.166.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.166.1/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+
+<body>
+<div id="app">
+
+  <div id="scene"></div>
+  <div class="grain"></div>
+
+  <header class="topbar">
+    <div class="logo">✳ A GALLERY <i>OF YOU</i></div>
+
+    <div class="top-actions">
+      <button id="soundButton" class="icon-button">♫</button>
+      <button id="helpButton" class="text-button">HOW TO EXPLORE ↗</button>
+    </div>
+  </header>
+
+  <!-- INTRO -->
+  <section id="intro">
+    <div class="orbit orbit-one"></div>
+    <div class="orbit orbit-two"></div>
+
+    <div class="intro-content">
+      <p class="eyebrow">✧ A LITTLE WORLD, MADE FOR YOU ✧</p>
+
+      <h1>A Gallery<br><em>of You.</em></h1>
+
+      <p class="intro-copy">
+        Some people make the world feel a little more magical.<br>
+        This is my small attempt to show you how.
+      </p>
+
+      <button id="enterButton" class="primary-button">
+        STEP INSIDE <span>→</span>
+      </button>
+
+      <p class="intro-foot">
+        BEST EXPERIENCED WITH HEADPHONES · DESKTOP RECOMMENDED
+      </p>
+    </div>
+
+    <div class="spark spark-a">✧</div>
+    <div class="spark spark-b">✦</div>
+    <div class="spark spark-c">✧</div>
+  </section>
+
+  <!-- GALLERY LABELS -->
+  <div class="side-label">MEMORIES, MOMENTS & LITTLE UNIVERSES</div>
+
+  <div class="scene-caption">
+    <span id="roomNumber">ROOM 01</span>
+    <h2 id="roomTitle">The First Light</h2>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="bottom-ui">
+
+    <div class="movement-hint">
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+      <span>TO MOVE</span>
+      <span class="separator">·</span>
+      <span>DRAG TO LOOK</span>
+    </div>
+
+    <div class="progress">
+      <span id="progressNumber">01</span>
+      <div class="progress-track">
+        <div id="progressFill"></div>
+      </div>
+      <span>04</span>
+    </div>
+
+    <button id="uploadButton" class="upload-button">
+      ＋ ADD YOUR PHOTOS
+    </button>
+
+    <input
+      type="file"
+      id="photoInput"
+      accept="image/*"
+      multiple
+      hidden
+    >
+
+  </div>
+
+  <!-- PHOTO MEMORY MODAL -->
+  <div id="memoryModal" class="memory-modal">
+
+    <button id="closeModal" class="modal-close">×</button>
+
+    <div class="modal-image-wrap">
+      <img id="modalImage" alt="Memory">
+    </div>
+
+    <div class="modal-copy">
+      <p class="eyebrow">A MOMENT TO KEEP</p>
+
+      <h2 id="modalTitle">A little piece of forever.</h2>
+
+      <p id="modalDescription">
+        Some moments don't need a reason to be special.
+        They just are.
+      </p>
+
+      <span class="modal-date">WITH LOVE, ALWAYS ✧</span>
+    </div>
+
+  </div>
+
+  <!-- HELP PANEL -->
+  <div id="helpPanel" class="help-panel">
+
+    <button id="closeHelp" class="modal-close">×</button>
+
+    <p class="eyebrow">A QUICK LITTLE GUIDE</p>
+
+    <h2>Make yourself<br><em>at home.</em></h2>
+
+    <p><kbd>W A S D</kbd> &nbsp; Move around</p>
+    <p>🖱 &nbsp; Look around</p>
+    <p>⌖ &nbsp; Click a glowing photograph</p>
+    <p>＋ &nbsp; Upload your own pictures</p>
+
+    <p class="help-note">
+      Press ESC to release your mouse.
+    </p>
+
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <footer class="footer-note">
+    A SMALL UNIVERSE FOR SOMEONE EXTRAORDINARY ✧
+  </footer>
+
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
