@@ -1,4 +1,3 @@
-
 :root {
   --bg: #100d20;
   --gold: #f5dca3;
@@ -106,6 +105,7 @@ button {
 #intro.leaving {
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
 }
 
 .intro-content {
@@ -213,6 +213,7 @@ h1 em, h2 em {
   left: 4vw;
   bottom: 115px;
   text-shadow: 0 2px 20px #000;
+  pointer-events: none;
 }
 
 #roomNumber {
@@ -314,7 +315,7 @@ kbd {
   transition: .5s;
 }
 
-.memory-modal.open {
+.memory-modal.active {
   opacity: 1;
   visibility: visible;
 }
@@ -329,6 +330,7 @@ kbd {
   width: 42px;
   height: 42px;
   font-size: 25px;
+  line-height: 1;
 }
 
 .modal-image-wrap {
@@ -384,8 +386,12 @@ kbd {
   transition: .5s;
 }
 
-.help-panel.open {
+.help-panel.active {
   transform: translateX(0);
+}
+
+.help-panel .modal-close {
+  right: 30px;
 }
 
 .help-panel p {
@@ -425,13 +431,14 @@ kbd {
   font-size: 7px;
   letter-spacing: .15em;
   color: #cbbbd777;
+  pointer-events: none;
 }
 
 @keyframes rotate {
   to { transform: rotate(360deg); }
 }
 
-@media(max-width:700px) {
+@media (max-width: 700px) {
   .topbar { padding: 20px; }
   .side-label, .footer-note { display: none; }
   .bottom-ui { left: 20px; right: 20px; bottom: 20px; flex-wrap: wrap; }
