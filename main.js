@@ -2,51 +2,81 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 
 /* =========================================================
-   A GALLERY OF YOU — VERSION 2
+   A GALLERY OF YOU — 5 ROOMS, 9 PHOTOGRAPHS
+   Replace each "file" path with the path to your own photo.
 ========================================================= */
 
-const PHOTO_MANIFEST = [
+const PHOTO_SLOTS = [
   {
-    file: "./assets/photos/her-1.jpg",
+    file: "./assets/photos/room1-left.jpg",
     title: "The way you smile",
     description: "One of those little moments I wish I could keep forever.",
-    category: "her",
-    room: 0
+    room: 0,
+    type: "wall",
+    side: "left"
   },
   {
-    file: "./assets/photos/her-2.jpg",
-    title: "Simply you",
-    description: "You, being effortlessly and beautifully you.",
-    category: "her",
-    room: 1
-  },
-  {
-    file: "./assets/photos/her-3.jpg",
-    title: "My favourite view",
-    description: "Some views never get old. You're one of them.",
-    category: "her",
-    room: 2
-  },
-  {
-    file: "./assets/photos/us-1.jpg",
+    file: "./assets/photos/room1-right.jpg",
     title: "Us, together",
     description: "A little memory of my favourite person to make memories with.",
-    category: "us",
-    room: 0
+    room: 0,
+    type: "wall",
+    side: "right"
   },
   {
-    file: "./assets/photos/us-2.jpg",
+    file: "./assets/photos/room2-left.jpg",
+    title: "Simply you",
+    description: "You, being effortlessly and beautifully you.",
+    room: 1,
+    type: "wall",
+    side: "left"
+  },
+  {
+    file: "./assets/photos/room2-right.jpg",
+    title: "A little happiness",
+    description: "Some moments just make everything feel lighter.",
+    room: 1,
+    type: "wall",
+    side: "right"
+  },
+  {
+    file: "./assets/photos/room3-left.jpg",
+    title: "My favourite view",
+    description: "Some views never get old. You're one of them.",
+    room: 2,
+    type: "wall",
+    side: "left"
+  },
+  {
+    file: "./assets/photos/room3-right.jpg",
     title: "One for the memories",
     description: "I hope we make a thousand more moments like this.",
-    category: "us",
-    room: 2
+    room: 2,
+    type: "wall",
+    side: "right"
   },
   {
-    file: "./assets/photos/us-3.jpg",
+    file: "./assets/photos/room4-left.jpg",
     title: "Our little universe",
     description: "Wherever we are, it's a little more special together.",
-    category: "us",
-    room: 3
+    room: 3,
+    type: "wall",
+    side: "left"
+  },
+  {
+    file: "./assets/photos/room4-right.jpg",
+    title: "A moment together",
+    description: "Every ordinary day becomes special with you.",
+    room: 3,
+    type: "wall",
+    side: "right"
+  },
+  {
+    file: "./assets/photos/room5-roof.jpg",
+    title: "Always and forever",
+    description: "The best is still unwritten, and I want to write it with you.",
+    room: 4,
+    type: "roof"
   }
 ];
 
@@ -86,6 +116,15 @@ const ROOM_DATA = [
     light: 0x83caff,
     accent: 0xc8eaff,
     particle: 0x9bdcff
+  },
+  {
+    name: "Forever",
+    subtitle: "Some stories never end",
+    color: 0xfff0b8,
+    background: 0x14102a,
+    light: 0xfff0b0,
+    accent: 0xfff3cc,
+    particle: 0xffe9a8
   }
 ];
 
@@ -93,7 +132,17 @@ const ROOM_SPACING = 22;
 const ROOM_WIDTH = 20;
 const ROOM_LENGTH = 22;
 const ROOM_HEIGHT = 11;
-const ROOM_CENTRES = [0, -22, -44, -66];
+const ROOM_CENTRES = ROOM_DATA.map((_, index) => -index * ROOM_SPACING);
+
+const WALL_X = 9.55;          // distance of wall frames from the centre line
+const WALL_CENTRE_Y = 3.8;    // height of wall frame centres
+const FRAME_MAX_WIDTH = 4.6;  // largest frame width allowed
+const FRAME_MAX_HEIGHT = 4.2; // largest frame height allowed
+const FRAME_EDGE = 0.12;
+const FRAME_DEPTH = 0.15;
+
+// Rotate the roof photo inside its plane if it appears upside down. Use 0, Math.PI / 2, Math.PI, or -Math.PI / 2.
+const ROOF_PHOTO_ROTATION = 0;
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -102,8 +151,8 @@ const intro = $("#intro");
 const enterButton = $("#enterButton");
 const memoryModal = $("#memoryModal");
 const modalImage = $("#modalImage");
-const uploadButton = $("#uploadButton");
-const photoInput = $("#photoInput");
+const modalTitle = $("#modalTitle");
+const modalDescription = $("#modalDescription");
 const soundButton = $("#soundButton");
 const helpButton = $("#helpButton");
 const helpPanel = $("#helpPanel");
@@ -118,8 +167,8 @@ if (!sceneMount) {
 ========================================================= */
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x100d25);
-scene.fog = new THREE.FogExp2(0x100d25, 0.012);
+scene.background = new THREE.Color(ROOM_DATA[0].background);
+scene.fog = new THREE.FogExp2(ROOM_DATA[0].background, 0.012);
 
 const camera = new THREE.PerspectiveCamera(
   70,
@@ -127,20 +176,17 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   250
 );
-
 camera.position.set(0, 2.1, 7);
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
   alpha: false
 });
-
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
-
 sceneMount.appendChild(renderer.domElement);
 
 const controls = new PointerLockControls(camera, renderer.domElement);
@@ -148,14 +194,12 @@ scene.add(camera);
 
 const clock = new THREE.Clock();
 const raycaster = new THREE.Raycaster();
-// While pointer-locked the cursor is hidden and stuck, so we always aim from screen centre.
 const CENTRE = new THREE.Vector2(0, 0);
 
 const interactiveFrames = [];
 const roomObjects = [];
 const floatingObjects = [];
 const photoTextures = [];
-const objectUrls = [];
 
 let activeRoom = 0;
 let soundEnabled = false;
@@ -198,11 +242,6 @@ scene.add(pinkLight);
 ========================================================= */
 
 const materials = {
-  floor: new THREE.MeshStandardMaterial({
-    color: 0x17132c,
-    roughness: 0.65,
-    metalness: 0.25
-  }),
   wall: new THREE.MeshStandardMaterial({
     color: 0x211a3b,
     roughness: 0.8,
@@ -211,16 +250,6 @@ const materials = {
   ceiling: new THREE.MeshStandardMaterial({
     color: 0x100d22,
     roughness: 0.9
-  }),
-  gold: new THREE.MeshStandardMaterial({
-    color: 0xd7b47b,
-    metalness: 0.75,
-    roughness: 0.28
-  }),
-  darkFrame: new THREE.MeshStandardMaterial({
-    color: 0x241b37,
-    metalness: 0.55,
-    roughness: 0.3
   })
 };
 
@@ -229,7 +258,6 @@ function makeBox(width, height, depth, material, x, y, z, parent = scene) {
     new THREE.BoxGeometry(width, height, depth),
     material
   );
-
   mesh.position.set(x, y, z);
   parent.add(mesh);
   return mesh;
@@ -245,7 +273,6 @@ function makeTextSprite(message, options = {}) {
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.textAlign = "center";
   context.textBaseline = "middle";
-
   context.font = `${options.weight || 500} ${options.size || 52}px Georgia`;
   context.fillStyle = options.color || "#f6e8ff";
   context.shadowColor = options.glow || "#d9a8ff";
@@ -267,15 +294,35 @@ function makeTextSprite(message, options = {}) {
   return sprite;
 }
 
+function getTextureAspect(texture) {
+  const image = texture.image;
+  return image.width / image.height;
+}
+
+// Fits the photo's own aspect ratio inside the maximum frame size.
+// A 1:1 photo gives a square frame, a 16:9 photo gives a 16:9 frame, and so on.
+function fitFrameSize(aspect) {
+  let height = FRAME_MAX_HEIGHT;
+  let width = height * aspect;
+
+  if (width > FRAME_MAX_WIDTH) {
+    width = FRAME_MAX_WIDTH;
+    height = width / aspect;
+  }
+
+  return { width, height };
+}
+
 /* =========================================================
-   FOUR DIFFERENT GALLERY ROOMS
+   ROOMS
 ========================================================= */
 
 function createRoom(index) {
   const data = ROOM_DATA[index];
   const centreZ = ROOM_CENTRES[index];
-  const group = new THREE.Group();
+  const isLastRoom = index === ROOM_DATA.length - 1;
 
+  const group = new THREE.Group();
   group.position.z = centreZ;
   scene.add(group);
 
@@ -287,28 +334,16 @@ function createRoom(index) {
       metalness: 0.2
     })
   );
-
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0;
   group.add(floor);
 
-  makeBox(
-    ROOM_WIDTH,
-    0.35,
-    ROOM_LENGTH,
-    materials.ceiling,
-    0,
-    ROOM_HEIGHT,
-    0,
-    group
-  );
+  makeBox(ROOM_WIDTH, 0.35, ROOM_LENGTH, materials.ceiling, 0, ROOM_HEIGHT, 0, group);
 
-  // Side walls.
+  // Side walls
   makeBox(0.35, ROOM_HEIGHT, ROOM_LENGTH, materials.wall, -ROOM_WIDTH / 2, ROOM_HEIGHT / 2, 0, group);
   makeBox(0.35, ROOM_HEIGHT, ROOM_LENGTH, materials.wall, ROOM_WIDTH / 2, ROOM_HEIGHT / 2, 0, group);
 
-  // The first room has a closed rear wall.
-  // Other rooms have an open central passage at each end.
+  // Back wall (+Z end): closed for the first room, open passage for the others
   if (index === 0) {
     makeBox(ROOM_WIDTH, ROOM_HEIGHT, 0.35, materials.wall, 0, ROOM_HEIGHT / 2, ROOM_LENGTH / 2, group);
   } else {
@@ -317,8 +352,8 @@ function createRoom(index) {
     makeBox(5, 3.2, 0.35, materials.wall, 0, ROOM_HEIGHT - 1.6, ROOM_LENGTH / 2, group);
   }
 
-  // The last room has a closed front wall.
-  if (index === ROOM_DATA.length - 1) {
+  // Front wall (-Z end): closed for the last room, open passage for the others
+  if (isLastRoom) {
     makeBox(ROOM_WIDTH, ROOM_HEIGHT, 0.35, materials.wall, 0, ROOM_HEIGHT / 2, -ROOM_LENGTH / 2, group);
   } else {
     makeBox(7.5, ROOM_HEIGHT, 0.35, materials.wall, -6.25, ROOM_HEIGHT / 2, -ROOM_LENGTH / 2, group);
@@ -326,7 +361,7 @@ function createRoom(index) {
     makeBox(5, 3.2, 0.35, materials.wall, 0, ROOM_HEIGHT - 1.6, -ROOM_LENGTH / 2, group);
   }
 
-  // Decorative floor borders.
+  // Decorative floor borders
   const borderMaterial = new THREE.MeshStandardMaterial({
     color: data.accent,
     emissive: data.light,
@@ -334,11 +369,10 @@ function createRoom(index) {
     metalness: 0.6,
     roughness: 0.3
   });
-
   makeBox(0.12, 0.06, ROOM_LENGTH - 0.5, borderMaterial, -9.2, 0.04, 0, group);
   makeBox(0.12, 0.06, ROOM_LENGTH - 0.5, borderMaterial, 9.2, 0.04, 0, group);
 
-  // Room title floating at the far end.
+  // Room title and subtitle at the far end
   const titleSprite = makeTextSprite(data.name, {
     size: 62,
     width: 9,
@@ -346,7 +380,6 @@ function createRoom(index) {
     color: "#fff0fb",
     glow: "#d7a5ff"
   });
-
   titleSprite.position.set(0, 7.2, -7.8);
   group.add(titleSprite);
 
@@ -357,32 +390,28 @@ function createRoom(index) {
     color: "#d8c7e8",
     glow: "#b28cff"
   });
-
   subtitleSprite.position.set(0, 6.1, -7.8);
   group.add(subtitleSprite);
 
-  // Ceiling ring.
-  const ringMaterial = new THREE.MeshBasicMaterial({
-    color: data.accent,
-    transparent: true,
-    opacity: 0.34
-  });
-
+  // Ceiling ring
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(2.5, 0.025, 8, 80),
-    ringMaterial
+    new THREE.MeshBasicMaterial({
+      color: data.accent,
+      transparent: true,
+      opacity: 0.34
+    })
   );
-
   ring.position.set(0, 9.8, 0);
   ring.rotation.x = Math.PI / 2;
   group.add(ring);
 
-  // Room-specific light.
+  // Room light
   const roomLight = new THREE.PointLight(data.light, 35, 28);
   roomLight.position.set(0, 6.5, 0);
   group.add(roomLight);
 
-  // Floating decorative crystals.
+  // Floating crystals
   for (let i = 0; i < 8; i++) {
     const crystal = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.12 + Math.random() * 0.16),
@@ -394,14 +423,13 @@ function createRoom(index) {
         roughness: 0.25
       })
     );
-
     crystal.position.set(
       (Math.random() - 0.5) * 14,
       1.5 + Math.random() * 6,
       (Math.random() - 0.5) * 15
     );
-
     group.add(crystal);
+
     floatingObjects.push({
       object: crystal,
       baseY: crystal.position.y,
@@ -410,19 +438,31 @@ function createRoom(index) {
     });
   }
 
-  roomObjects.push({
-    group,
-    centreZ,
-    data,
-    roomLight
-  });
+  roomObjects.push({ group, centreZ, data, roomLight });
 }
 
 ROOM_DATA.forEach((_, index) => createRoom(index));
 
 /* =========================================================
-   PHOTO FRAME CREATION
+   PHOTOGRAPHS
 ========================================================= */
+
+const textureLoader = new THREE.TextureLoader();
+
+function loadTexture(path) {
+  return new Promise((resolve, reject) => {
+    textureLoader.load(
+      path,
+      (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        resolve(texture);
+      },
+      undefined,
+      reject
+    );
+  });
+}
 
 function makePlaceholderTexture(label, accent = "#d9b8ff") {
   const canvas = document.createElement("canvas");
@@ -430,7 +470,6 @@ function makePlaceholderTexture(label, accent = "#d9b8ff") {
   canvas.height = 900;
 
   const ctx = canvas.getContext("2d");
-
   const gradient = ctx.createLinearGradient(0, 0, 700, 900);
   gradient.addColorStop(0, "#30234c");
   gradient.addColorStop(0.55, "#1b1834");
@@ -454,28 +493,19 @@ function makePlaceholderTexture(label, accent = "#d9b8ff") {
 
   ctx.fillStyle = "#bcaed0";
   ctx.font = "23px sans-serif";
-  ctx.fillText("Your photograph will live here", 350, 550);
+  ctx.fillText("Photo not found, check the path", 350, 550);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
-function createPhotoFrame({
-  texture,
-  title,
-  description,
-  room = 0,
-  category = "memory",
-  side = "left",
-  zOffset = 0,
-  imageUrl = null
-}) {
-  const roomData = ROOM_DATA[room] || ROOM_DATA[0];
-  const frameGroup = new THREE.Group();
+// Wall frame: its size comes from the photo's own aspect ratio.
+function createWallFrame(slot, texture) {
+  const roomData = ROOM_DATA[slot.room];
+  const { width, height } = fitFrameSize(getTextureAspect(texture));
 
-  const width = 3.05;
-  const height = 3.8;
+  const group = new THREE.Group();
 
   const frameMaterial = new THREE.MeshStandardMaterial({
     color: 0xe0c08b,
@@ -491,275 +521,169 @@ function createPhotoFrame({
   const glowMaterial = new THREE.MeshBasicMaterial({
     color: roomData.accent,
     transparent: true,
-    opacity: 0.0
+    opacity: 0
   });
 
-  // Soft light behind the photograph.
   const glow = new THREE.Mesh(
     new THREE.PlaneGeometry(width + 0.65, height + 0.65),
     glowMaterial
   );
-
   glow.position.z = -0.09;
-  frameGroup.add(glow);
+  group.add(glow);
 
-  // Frame backing.
   const backing = new THREE.Mesh(
     new THREE.BoxGeometry(width + 0.25, height + 0.25, 0.22),
     backingMaterial
   );
-
   backing.position.z = -0.03;
-  frameGroup.add(backing);
-
-  // Four frame edges.
-  const edge = 0.12;
-  const depth = 0.15;
+  group.add(backing);
 
   const top = new THREE.Mesh(
-    new THREE.BoxGeometry(width + edge * 2, edge, depth),
+    new THREE.BoxGeometry(width + FRAME_EDGE * 2, FRAME_EDGE, FRAME_DEPTH),
     frameMaterial
   );
-  top.position.y = height / 2 + edge / 2;
-  frameGroup.add(top);
+  top.position.y = height / 2 + FRAME_EDGE / 2;
+  group.add(top);
 
   const bottom = top.clone();
-  bottom.position.y = -height / 2 - edge / 2;
-  frameGroup.add(bottom);
+  bottom.position.y = -height / 2 - FRAME_EDGE / 2;
+  group.add(bottom);
 
   const left = new THREE.Mesh(
-    new THREE.BoxGeometry(edge, height, depth),
+    new THREE.BoxGeometry(FRAME_EDGE, height, FRAME_DEPTH),
     frameMaterial
   );
-  left.position.x = -width / 2 - edge / 2;
-  frameGroup.add(left);
+  left.position.x = -width / 2 - FRAME_EDGE / 2;
+  group.add(left);
 
   const right = left.clone();
-  right.position.x = width / 2 + edge / 2;
-  frameGroup.add(right);
-
-  // Photograph plane.
-  const photoMaterial = new THREE.MeshBasicMaterial({
-    map: texture,
-    side: THREE.DoubleSide
-  });
+  right.position.x = width / 2 + FRAME_EDGE / 2;
+  group.add(right);
 
   const photo = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
-    photoMaterial
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      side: THREE.DoubleSide
+    })
   );
-
   photo.position.z = 0.09;
-  frameGroup.add(photo);
+  group.add(photo);
 
-  // Label below the frame.
-  const label = makeTextSprite(title, {
+  const label = makeTextSprite(slot.title, {
     size: 27,
     width: 4.2,
     height: 0.8,
     color: "#f8e8d2",
     glow: "#d7b47b"
   });
-
   label.position.set(0, -height / 2 - 0.85, 0.12);
-  frameGroup.add(label);
+  group.add(label);
 
-  // Position frame on a side wall.
-  const centreZ = ROOM_CENTRES[room] + zOffset;
+  const centreZ = ROOM_CENTRES[slot.room];
 
-  if (side === "left") {
-    frameGroup.position.set(-9.55, 3.6, centreZ);
-    frameGroup.rotation.y = Math.PI / 2;
+  if (slot.side === "left") {
+    group.position.set(-WALL_X, WALL_CENTRE_Y, centreZ);
+    group.rotation.y = Math.PI / 2;
   } else {
-    frameGroup.position.set(9.55, 3.6, centreZ);
-    frameGroup.rotation.y = -Math.PI / 2;
+    group.position.set(WALL_X, WALL_CENTRE_Y, centreZ);
+    group.rotation.y = -Math.PI / 2;
   }
 
-  scene.add(frameGroup);
+  scene.add(group);
 
-  const frameData = {
-    title,
-    description,
-    imageUrl,
-    category,
-    room,
-    side,
-    zOffset,
-    texture,
+  const light = new THREE.PointLight(roomData.light, 0, 7);
+  light.position.copy(group.position);
+  scene.add(light);
+
+  const memory = {
+    title: slot.title,
+    description: slot.description,
+    imageUrl: slot.file,
+    room: slot.room,
     glow,
-    photo,
-    frameGroup
+    light
   };
 
-  frameGroup.userData.memory = frameData;
-
-  // Every child points back to the parent frame for raycasting.
-  frameGroup.traverse((child) => {
-    child.userData.frameRoot = frameGroup;
+  group.userData.memory = memory;
+  group.traverse((child) => {
+    child.userData.frameRoot = group;
   });
 
-  interactiveFrames.push(frameGroup);
-
-  const frameLight = new THREE.PointLight(roomData.light, 0, 7);
-  frameLight.position.copy(frameGroup.position);
-  scene.add(frameLight);
-
-  frameData.light = frameLight;
-
-  return frameGroup;
+  interactiveFrames.push(group);
 }
 
-/* =========================================================
-   LOAD REAL PHOTOGRAPHS
-========================================================= */
+// Roof photo: no frame, spread across the fifth room's ceiling, cropped to fill it.
+function createRoofPhoto(slot, texture) {
+  const roomObject = roomObjects[slot.room];
+  if (!roomObject) return;
 
-const textureLoader = new THREE.TextureLoader();
+  const areaWidth = ROOM_WIDTH - 1;
+  const areaLength = ROOM_LENGTH - 1;
+  const areaAspect = areaWidth / areaLength;
+  const imageAspect = getTextureAspect(texture);
 
-function loadTexture(path) {
-  return new Promise((resolve, reject) => {
-    textureLoader.load(
-      path,
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        resolve(texture);
-      },
-      undefined,
-      reject
-    );
-  });
-}
+  // Cover-fit: fill the whole ceiling without stretching the photo.
+  if (imageAspect > areaAspect) {
+    texture.repeat.set(areaAspect / imageAspect, 1);
+  } else {
+    texture.repeat.set(1, imageAspect / areaAspect);
+  }
+  texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2);
+  texture.needsUpdate = true;
 
-function removePlaceholderFrames(roomIndex) {
-  const placeholders = interactiveFrames.filter((frame) => {
-    const memory = frame.userData.memory;
-    return memory?.category === "placeholder" && memory.room === roomIndex;
-  });
+  const roof = new THREE.Mesh(
+    new THREE.PlaneGeometry(areaWidth, areaLength),
+    new THREE.MeshBasicMaterial({ map: texture })
+  );
 
-  placeholders.forEach((frame) => {
-    const memory = frame.userData.memory;
-    scene.remove(frame);
-    if (memory?.light) scene.remove(memory.light);
-
-    frame.traverse((child) => {
-      child.geometry?.dispose();
-      const materials = Array.isArray(child.material)
-        ? child.material
-        : child.material ? [child.material] : [];
-
-      materials.forEach((material) => {
-        if (child.isSprite && material.map) material.map.dispose();
-        material.dispose();
-      });
-    });
-
-    memory?.texture?.dispose();
-    const index = interactiveFrames.indexOf(frame);
-    if (index !== -1) interactiveFrames.splice(index, 1);
-  });
+  roof.rotation.x = Math.PI / 2;
+  roof.rotation.z = ROOF_PHOTO_ROTATION;
+  roof.position.set(0, ROOM_HEIGHT - 0.25, 0);
+  roomObject.group.add(roof);
 }
 
 async function loadGalleryPhotos() {
+  const results = await Promise.all(
+    PHOTO_SLOTS.map(async (slot) => {
+      try {
+        const texture = await loadTexture(slot.file);
+        return { slot, texture, loaded: true };
+      } catch (error) {
+        console.info(`Photo not found, using placeholder: ${slot.file}`);
+        return {
+          slot,
+          texture: makePlaceholderTexture(slot.title, ROOM_DATA[slot.room].accent),
+          loaded: false
+        };
+      }
+    })
+  );
+
   let loadedCount = 0;
-  const roomPhotoCounts = new Map();
 
-  for (const photo of PHOTO_MANIFEST) {
-    try {
-      const texture = await loadTexture(photo.file);
-      photoTextures.push(texture);
-      removePlaceholderFrames(photo.room);
+  results.forEach(({ slot, texture, loaded }) => {
+    photoTextures.push(texture);
+    if (loaded) loadedCount++;
 
-      const roomSlot = roomPhotoCounts.get(photo.room) || 0;
-      roomPhotoCounts.set(photo.room, roomSlot + 1);
-
-      createPhotoFrame({
-        texture,
-        title: photo.title,
-        description: photo.description,
-        room: photo.room,
-        category: photo.category,
-        side: roomSlot % 2 === 0 ? "left" : "right",
-        zOffset: roomSlot % 2 === 0 ? -3.2 : 3.2,
-        imageUrl: photo.file
-      });
-
-      loadedCount++;
-    } catch (error) {
-      console.info(`Optional sample photo unavailable: ${photo.file}`);
+    if (slot.type === "roof") {
+      createRoofPhoto(slot, texture);
+    } else {
+      createWallFrame(slot, texture);
     }
-  }
+  });
 
   updateToast(
-    loadedCount
+    loadedCount === PHOTO_SLOTS.length
       ? `${loadedCount} photographs joined your gallery ✨`
-      : "Your gallery is ready. Add your own photographs to begin."
+      : `${loadedCount} of ${PHOTO_SLOTS.length} photographs loaded. Check the paths for the rest.`
   );
   updateProgress();
 }
 
 /* =========================================================
-   PLACEHOLDER FRAMES
-========================================================= */
-
-function seedPhotos() {
-  const placeholderMemories = [
-    {
-      title: "A favourite moment",
-      description: "A space waiting for a memory.",
-      room: 0,
-      side: "left",
-      zOffset: -3
-    },
-    {
-      title: "A little happiness",
-      description: "A space waiting for a memory.",
-      room: 1,
-      side: "right",
-      zOffset: 3
-    },
-    {
-      title: "A moment together",
-      description: "A space waiting for a memory.",
-      room: 2,
-      side: "left",
-      zOffset: -3
-    },
-    {
-      title: "More to come",
-      description: "The story is still being written.",
-      room: 3,
-      side: "right",
-      zOffset: 3
-    }
-  ];
-
-  placeholderMemories.forEach((memory, index) => {
-    const texture = makePlaceholderTexture(
-      memory.title,
-      ["#ffb8d8", "#d9b8ff", "#ffd7a8", "#b9e5ff"][index]
-    );
-
-    createPhotoFrame({
-      texture,
-      title: memory.title,
-      description: memory.description,
-      room: memory.room,
-      side: memory.side,
-      zOffset: memory.zOffset,
-      category: "placeholder"
-    });
-  });
-}
-
-seedPhotos();
-loadGalleryPhotos();
-
-/* =========================================================
    MEMORY MODAL
 ========================================================= */
-
-const modalTitle = $("#modalTitle");
-const modalDescription = $("#modalDescription");
 
 function openMemory(frameGroup) {
   const memory = frameGroup.userData.memory;
@@ -769,9 +693,10 @@ function openMemory(frameGroup) {
   controls.unlock();
 
   if (modalImage) {
-    modalImage.src = memory.imageUrl || "";
+    modalImage.src = memory.imageUrl;
     modalImage.alt = memory.title;
-    modalImage.style.display = memory.category === "placeholder" ? "none" : "block";
+    modalImage.style.objectFit = "contain";
+    modalImage.style.display = "block";
   }
 
   if (modalTitle) modalTitle.textContent = memory.title;
@@ -788,7 +713,6 @@ function closeMemory() {
   memoryModal.setAttribute("aria-hidden", "true");
   modalOpen = false;
 
-  // Let the visitor choose when to recapture the mouse after closing.
   updateToast("Click the gallery to continue exploring.");
 }
 
@@ -809,252 +733,16 @@ document.addEventListener("keydown", (event) => {
 });
 
 /* =========================================================
-   UPLOAD AND PERSIST PHOTOS WITH INDEXEDDB
-========================================================= */
-
-const DB_NAME = "GalleryOfYouDB";
-const DB_STORE = "uploadedMemories";
-let database = null;
-let databasePromise = null;
-
-function openDatabase() {
-  if (database) return Promise.resolve(database);
-  if (databasePromise) return databasePromise;
-
-  databasePromise = new Promise((resolve, reject) => {
-    if (!("indexedDB" in window)) {
-      reject(new Error("IndexedDB is not available."));
-      return;
-    }
-
-    const request = indexedDB.open(DB_NAME, 1);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-
-      if (!db.objectStoreNames.contains(DB_STORE)) {
-        db.createObjectStore(DB_STORE, {
-          keyPath: "id",
-          autoIncrement: true
-        });
-      }
-    };
-
-    request.onsuccess = () => {
-      database = request.result;
-      database.onversionchange = () => {
-        database.close();
-        database = null;
-        databasePromise = null;
-      };
-      resolve(database);
-    };
-
-    request.onerror = () => {
-      databasePromise = null;
-      reject(request.error);
-    };
-    request.onblocked = () => {
-      databasePromise = null;
-      reject(new Error("The photo database is blocked by another tab."));
-    };
-  });
-
-  return databasePromise;
-}
-
-async function saveUploadedMemory(file, title) {
-  const db = database || await openDatabase();
-
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(DB_STORE, "readwrite");
-    const store = transaction.objectStore(DB_STORE);
-
-    store.add({
-      title,
-      description: "A memory added to this little gallery.",
-      fileName: file.name,
-      file,
-      createdAt: Date.now()
-    });
-
-    transaction.oncomplete = () => resolve(true);
-    transaction.onerror = () => reject(transaction.error || new Error("Photo save failed."));
-    transaction.onabort = () => reject(transaction.error || new Error("Photo save was cancelled."));
-  });
-}
-
-async function getUploadedMemories() {
-  const db = database || await openDatabase();
-
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(DB_STORE, "readonly");
-    const request = transaction.objectStore(DB_STORE).getAll();
-    let memories = [];
-
-    request.onsuccess = () => {
-      memories = request.result || [];
-    };
-
-    transaction.oncomplete = () => resolve(memories);
-    transaction.onerror = () => reject(transaction.error || new Error("Could not read saved photos."));
-    transaction.onabort = () => reject(transaction.error || new Error("Photo read was cancelled."));
-  });
-}
-
-function getNextUploadedPlacement() {
-  const offsets = [-7, -3.5, 0, 3.5, 7];
-  const roomOrder = [3, 2, 1, 0];
-
-  for (const room of roomOrder) {
-    for (let slot = 0; slot < offsets.length * 2; slot++) {
-      const side = slot % 2 === 0 ? "left" : "right";
-      const zOffset = offsets[Math.floor(slot / 2)];
-
-      const occupied = interactiveFrames.some((frame) => {
-        const memory = frame.userData.memory;
-        return memory?.room === room &&
-          memory.side === side &&
-          Math.abs((memory.zOffset ?? 0) - zOffset) < 1.25;
-      });
-
-      if (!occupied) return { room, side, zOffset };
-    }
-  }
-
-  return null;
-}
-
-async function restoreUploadedMemories() {
-  try {
-    const memories = await getUploadedMemories();
-
-    for (const memory of memories) {
-      const imageUrl = URL.createObjectURL(memory.file);
-      objectUrls.push(imageUrl);
-
-      try {
-        const texture = await loadTexture(imageUrl);
-        photoTextures.push(texture);
-
-        const placement = getNextUploadedPlacement();
-        if (!placement) {
-          texture.dispose();
-          photoTextures.pop();
-          URL.revokeObjectURL(imageUrl);
-          objectUrls.pop();
-          updateToast("The gallery is full. Remove a memory before adding more.");
-          break;
-        }
-
-        createPhotoFrame({
-          texture,
-          title: memory.title,
-          description: memory.description,
-          room: placement.room,
-          category: "uploaded",
-          side: placement.side,
-          zOffset: placement.zOffset,
-          imageUrl
-        });
-      } catch (error) {
-        console.warn("Could not restore uploaded photo:", error);
-        URL.revokeObjectURL(imageUrl);
-        objectUrls.pop();
-      }
-    }
-
-    if (memories.length) {
-      updateToast(`${memories.length} saved memories checked 💗`);
-    }
-  } catch (error) {
-    console.warn("Saved memories could not be restored:", error);
-    updateToast("Saved photos could not be restored in this browser.");
-  }
-}
-
-async function uploadPhotos(files) {
-  const validFiles = Array.from(files).filter((file) =>
-    file.type.startsWith("image/")
-  );
-
-  if (!validFiles.length) {
-    updateToast("Please choose an image file.");
-    return;
-  }
-
-  let addedCount = 0;
-
-  for (const file of validFiles) {
-    const placement = getNextUploadedPlacement();
-    if (!placement) {
-      updateToast("The gallery is full. It can hold up to 40 photographs.");
-      break;
-    }
-
-    const title = file.name
-      .replace(/\.[^/.]+$/, "")
-      .replace(/[-_]/g, " ")
-      .replace(/\b\w/g, (letter) => letter.toUpperCase());
-
-    const imageUrl = URL.createObjectURL(file);
-
-    try {
-      const texture = await loadTexture(imageUrl);
-      await saveUploadedMemory(file, title);
-
-      photoTextures.push(texture);
-      objectUrls.push(imageUrl);
-
-      createPhotoFrame({
-        texture,
-        title,
-        description: "A memory added to this little gallery.",
-        room: placement.room,
-        category: "uploaded",
-        side: placement.side,
-        zOffset: placement.zOffset,
-        imageUrl
-      });
-
-      addedCount++;
-    } catch (error) {
-      console.error("Upload failed:", error);
-      URL.revokeObjectURL(imageUrl);
-      updateToast("A photo could not be added. Check storage space and try again.");
-    }
-  }
-
-  if (addedCount) {
-    updateToast(`${addedCount} photo(s) added to your gallery 💗`);
-    updateProgress();
-  }
-}
-
-uploadButton?.addEventListener("click", () => {
-  photoInput?.click();
-});
-
-photoInput?.addEventListener("change", async (event) => {
-  await uploadPhotos(event.target.files);
-  event.target.value = "";
-});
-
-restoreUploadedMemories();
-
-/* =========================================================
    ROOM DETECTION AND HUD
 ========================================================= */
 
 function getCurrentRoom() {
   const z = camera.position.z;
-
   let closest = 0;
   let closestDistance = Infinity;
 
   ROOM_CENTRES.forEach((centre, index) => {
     const distance = Math.abs(z - centre);
-
     if (distance < closestDistance) {
       closestDistance = distance;
       closest = index;
@@ -1068,14 +756,17 @@ function updateProgress() {
   const roomNumber = $("#roomNumber");
   const roomTitle = $("#roomTitle");
   const progressNumber = $("#progressNumber");
+  const progressTotal = $("#progressTotal");
   const progressFill = $("#progressFill");
+  const total = ROOM_DATA.length;
 
   if (roomNumber) roomNumber.textContent = String(activeRoom + 1).padStart(2, "0");
   if (roomTitle) roomTitle.textContent = ROOM_DATA[activeRoom].name;
-  if (progressNumber) progressNumber.textContent = `${activeRoom + 1} / 4`;
+  if (progressNumber) progressNumber.textContent = String(activeRoom + 1).padStart(2, "0");
+  if (progressTotal) progressTotal.textContent = String(total).padStart(2, "0");
 
   if (progressFill) {
-    progressFill.style.width = `${((activeRoom + 1) / 4) * 100}%`;
+    progressFill.style.width = `${((activeRoom + 1) / total) * 100}%`;
   }
 }
 
@@ -1088,7 +779,6 @@ function updateToast(message) {
   toastElement.classList.add("show");
 
   clearTimeout(toastTimer);
-
   toastTimer = setTimeout(() => {
     toastElement.classList.remove("show");
   }, 3500);
@@ -1143,14 +833,12 @@ document.addEventListener("pointerlockerror", () => {
 
 enterButton?.addEventListener("click", () => {
   if (modalOpen) return;
-
   isEntering = true;
   controls.lock();
 });
 
 renderer.domElement.addEventListener("click", () => {
   if (controls.isLocked) {
-    // Locked: click a photograph to open it.
     if (modalOpen) return;
 
     raycaster.setFromCamera(CENTRE, camera);
@@ -1163,7 +851,6 @@ renderer.domElement.addEventListener("click", () => {
     return;
   }
 
-  // Unlocked: clicking the canvas re-captures the mouse.
   if (!modalOpen && !isEntering) {
     controls.lock();
   }
@@ -1205,7 +892,6 @@ async function startAmbientSound() {
       oscillator.connect(filter);
       filter.connect(gain);
       gain.connect(masterGain);
-
       oscillator.start();
     });
   }
@@ -1264,10 +950,7 @@ helpButton?.addEventListener("click", () => {
 });
 
 helpPanel?.addEventListener("click", (event) => {
-  if (
-    event.target === helpPanel ||
-    event.target.closest("[data-close-help]")
-  ) {
+  if (event.target === helpPanel || event.target.closest("[data-close-help]")) {
     helpPanel.classList.remove("active");
   }
 });
@@ -1324,8 +1007,12 @@ function updateFrameHover() {
 function updateMovement(delta) {
   if (!controls.isLocked || modalOpen) return;
 
+<<<<<<< HEAD
   // Faster default walking, with a stronger sprint boost.
   const speed = movement.sprint ? 17 : 10;
+=======
+  const speed = 55;
+>>>>>>> e81fff4 (push2)
 
   velocity.x -= velocity.x * 10 * delta;
   velocity.z -= velocity.z * 10 * delta;
@@ -1345,14 +1032,13 @@ function updateMovement(delta) {
   controls.moveRight(-velocity.x * delta);
   controls.moveForward(-velocity.z * delta);
 
-  // Keep the visitor inside the gallery's width and height.
   camera.position.x = THREE.MathUtils.clamp(camera.position.x, -8.2, 8.2);
   camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.5, 5.5);
 
-  // Keep the visitor within the four-room corridor.
+  // Keep the visitor inside the corridor of all rooms.
   camera.position.z = THREE.MathUtils.clamp(
     camera.position.z,
-    -ROOM_SPACING * 3 - 9,
+    -ROOM_SPACING * (ROOM_DATA.length - 1) - 9,
     9
   );
 }
@@ -1385,20 +1071,16 @@ function animate() {
   floatingObjects.forEach((item) => {
     item.object.position.y =
       item.baseY + Math.sin(elapsed * item.speed + item.phase) * 0.3;
-
     item.object.rotation.x += delta * 0.35;
     item.object.rotation.y += delta * 0.55;
   });
 
-  // Gentle pulsing room lights.
   roomObjects.forEach((room, index) => {
     room.roomLight.intensity = 30 + Math.sin(elapsed * 0.7 + index) * 4;
   });
 
   renderer.render(scene, camera);
 }
-
-animate();
 
 /* =========================================================
    RESIZE AND CLEANUP
@@ -1407,21 +1089,20 @@ animate();
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 });
 
 window.addEventListener("beforeunload", () => {
   photoTextures.forEach((texture) => texture.dispose());
-  objectUrls.forEach((url) => URL.revokeObjectURL(url));
-  database?.close();
   renderer.dispose();
 });
 
 /* =========================================================
-   INITIAL UI
+   START
 ========================================================= */
 
 updateProgress();
+loadGalleryPhotos();
+animate();
 updateToast("Welcome to A Gallery of You 💗");
