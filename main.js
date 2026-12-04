@@ -1144,7 +1144,7 @@ renderer.domElement.addEventListener("click", () => {
    AMBIENT SOUND
 ========================================================= */
 
-function startAmbientSound() {
+async function startAmbientSound() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 
   if (!AudioContextClass) {
@@ -1219,7 +1219,10 @@ soundButton?.addEventListener("click", () => {
   if (soundEnabled) {
     stopAmbientSound();
   } else {
-    startAmbientSound();
+    startAmbientSound().catch((error) => {
+      console.error("Ambient audio could not start:", error);
+      updateToast("Ambient audio could not start in this browser.");
+    });
   }
 });
 
