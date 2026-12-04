@@ -815,9 +815,13 @@ document.addEventListener("keydown", (event) => {
 const DB_NAME = "GalleryOfYouDB";
 const DB_STORE = "uploadedMemories";
 let database = null;
+let databasePromise = null;
 
 function openDatabase() {
-  return new Promise((resolve, reject) => {
+  if (database) return Promise.resolve(database);
+  if (databasePromise) return databasePromise;
+
+  databasePromise = new Promise((resolve, reject) => {
     if (!("indexedDB" in window)) {
       reject(new Error("IndexedDB is not available."));
       return;
@@ -838,11 +842,25 @@ function openDatabase() {
 
     request.onsuccess = () => {
       database = request.result;
+      database.onversionchange = () => {
+        database.close();
+        database = null;
+        databasePromise = null;
+      };
       resolve(database);
     };
 
-    request.onerror = () => reject(request.error);
+    request.onerror = () => {
+      databasePromise = null;
+      reject(request.error);
+    };
+    request.onblocked = () => {
+      databasePromise = null;
+      reject(new Error("The photo database is blocked by another tab."));
+    };
   });
+
+  return databasePromise;
 }
 
 async function saveUploadedMemory(file, title) {
@@ -852,7 +870,7 @@ async function saveUploadedMemory(file, title) {
     const transaction = db.transaction(DB_STORE, "readwrite");
     const store = transaction.objectStore(DB_STORE);
 
-    const request = store.add({
+    store.add({
       title,
       description: "A memory added to this little gallery.",
       fileName: file.name,
@@ -860,8 +878,9 @@ async function saveUploadedMemory(file, title) {
       createdAt: Date.now()
     });
 
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error || new Error("Photo save failed."));
+    transaction.onabort = () => reject(transaction.error || new Error("Photo save was cancelled."));
   });
 }
 
@@ -871,9 +890,15 @@ async function getUploadedMemories() {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(DB_STORE, "readonly");
     const request = transaction.objectStore(DB_STORE).getAll();
+    let memories = [];
 
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      memories = request.result || [];
+    };
+
+    transaction.oncomplete = () => resolve(memories);
+    transaction.onerror = () => reject(transaction.error || new Error("Could not read saved photos."));
+    transaction.onabort = () => reject(transaction.error || new Error("Photo read was cancelled."));
   });
 }
 
@@ -914,6 +939,10 @@ async function restoreUploadedMemories() {
 
         const placement = getNextUploadedPlacement();
         if (!placement) {
+          texture.dispose();
+          photoTextures.pop();
+          URL.revokeObjectURL(imageUrl);
+          objectUrls.pop();
           updateToast("The gallery is full. Remove a memory before adding more.");
           break;
         }
