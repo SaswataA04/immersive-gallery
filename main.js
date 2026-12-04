@@ -155,6 +155,7 @@ const interactiveFrames = [];
 const roomObjects = [];
 const floatingObjects = [];
 const photoTextures = [];
+const objectUrls = [];
 
 let activeRoom = 0;
 let soundEnabled = false;
@@ -162,7 +163,6 @@ let audioContext = null;
 let masterGain = null;
 let modalOpen = false;
 let isEntering = false;
-let toastTimeout = null;
 
 const movement = {
   forward: false,
@@ -471,7 +471,7 @@ function createPhotoFrame({
   zOffset = 0,
   imageUrl = null
 }) {
-  const roomData = ROOM_DATA[room];
+  const roomData = ROOM_DATA[room] || ROOM_DATA[0];
   const frameGroup = new THREE.Group();
 
   const width = 3.05;
@@ -583,6 +583,8 @@ function createPhotoFrame({
     imageUrl,
     category,
     room,
+    side,
+    zOffset,
     texture,
     glow,
     photo,
@@ -628,14 +630,47 @@ function loadTexture(path) {
   });
 }
 
+function removePlaceholderFrames(roomIndex) {
+  const placeholders = interactiveFrames.filter((frame) => {
+    const memory = frame.userData.memory;
+    return memory?.category === "placeholder" && memory.room === roomIndex;
+  });
+
+  placeholders.forEach((frame) => {
+    const memory = frame.userData.memory;
+    scene.remove(frame);
+    if (memory?.light) scene.remove(memory.light);
+
+    frame.traverse((child) => {
+      child.geometry?.dispose();
+      const materials = Array.isArray(child.material)
+        ? child.material
+        : child.material ? [child.material] : [];
+
+      materials.forEach((material) => {
+        if (child.isSprite && material.map) material.map.dispose();
+        material.dispose();
+      });
+    });
+
+    memory?.texture?.dispose();
+    const index = interactiveFrames.indexOf(frame);
+    if (index !== -1) interactiveFrames.splice(index, 1);
+  });
+}
+
 async function loadGalleryPhotos() {
   let loadedCount = 0;
+  const roomPhotoCounts = new Map();
 
   for (const photo of PHOTO_MANIFEST) {
     try {
       const texture = await loadTexture(photo.file);
-
       photoTextures.push(texture);
+      removePlaceholderFrames(photo.room);
+
+      const roomSlot = roomPhotoCounts.get(photo.room) || 0;
+      roomPhotoCounts.set(photo.room, roomSlot + 1);
 
       createPhotoFrame({
         texture,
@@ -643,23 +678,22 @@ async function loadGalleryPhotos() {
         description: photo.description,
         room: photo.room,
         category: photo.category,
-        side: loadedCount % 2 === 0 ? "left" : "right",
-        zOffset: loadedCount % 2 === 0 ? -3.2 : 3.2,
+        side: roomSlot % 2 === 0 ? "left" : "right",
+        zOffset: roomSlot % 2 === 0 ? -3.2 : 3.2,
         imageUrl: photo.file
       });
 
       loadedCount++;
     } catch (error) {
-      console.warn(`Photo not found, skipping: ${photo.file}`);
+      console.info(`Optional sample photo unavailable: ${photo.file}`);
     }
   }
 
   updateToast(
     loadedCount
       ? `${loadedCount} photographs joined your gallery ✨`
-      : "Your gallery is ready. Add photographs to assets/photos."
+      : "Your gallery is ready. Add your own photographs to begin."
   );
-
   updateProgress();
 }
 
@@ -754,8 +788,8 @@ function closeMemory() {
   memoryModal.setAttribute("aria-hidden", "true");
   modalOpen = false;
 
-  // Re-capture the mouse right away; this click counts as a user gesture.
-  controls.lock();
+  // Let the visitor choose when to recapture the mouse after closing.
+  updateToast("Click the gallery to continue exploring.");
 }
 
 memoryModal?.addEventListener("click", (event) => {
@@ -781,9 +815,13 @@ document.addEventListener("keydown", (event) => {
 const DB_NAME = "GalleryOfYouDB";
 const DB_STORE = "uploadedMemories";
 let database = null;
+let databasePromise = null;
 
 function openDatabase() {
-  return new Promise((resolve, reject) => {
+  if (database) return Promise.resolve(database);
+  if (databasePromise) return databasePromise;
+
+  databasePromise = new Promise((resolve, reject) => {
     if (!("indexedDB" in window)) {
       reject(new Error("IndexedDB is not available."));
       return;
@@ -804,11 +842,25 @@ function openDatabase() {
 
     request.onsuccess = () => {
       database = request.result;
+      database.onversionchange = () => {
+        database.close();
+        database = null;
+        databasePromise = null;
+      };
       resolve(database);
     };
 
-    request.onerror = () => reject(request.error);
+    request.onerror = () => {
+      databasePromise = null;
+      reject(request.error);
+    };
+    request.onblocked = () => {
+      databasePromise = null;
+      reject(new Error("The photo database is blocked by another tab."));
+    };
   });
+
+  return databasePromise;
 }
 
 async function saveUploadedMemory(file, title) {
@@ -818,7 +870,7 @@ async function saveUploadedMemory(file, title) {
     const transaction = db.transaction(DB_STORE, "readwrite");
     const store = transaction.objectStore(DB_STORE);
 
-    const request = store.add({
+    store.add({
       title,
       description: "A memory added to this little gallery.",
       fileName: file.name,
@@ -826,8 +878,9 @@ async function saveUploadedMemory(file, title) {
       createdAt: Date.now()
     });
 
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error || new Error("Photo save failed."));
+    transaction.onabort = () => reject(transaction.error || new Error("Photo save was cancelled."));
   });
 }
 
@@ -837,10 +890,39 @@ async function getUploadedMemories() {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(DB_STORE, "readonly");
     const request = transaction.objectStore(DB_STORE).getAll();
+    let memories = [];
 
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      memories = request.result || [];
+    };
+
+    transaction.oncomplete = () => resolve(memories);
+    transaction.onerror = () => reject(transaction.error || new Error("Could not read saved photos."));
+    transaction.onabort = () => reject(transaction.error || new Error("Photo read was cancelled."));
   });
+}
+
+function getNextUploadedPlacement() {
+  const offsets = [-7, -3.5, 0, 3.5, 7];
+  const roomOrder = [3, 2, 1, 0];
+
+  for (const room of roomOrder) {
+    for (let slot = 0; slot < offsets.length * 2; slot++) {
+      const side = slot % 2 === 0 ? "left" : "right";
+      const zOffset = offsets[Math.floor(slot / 2)];
+
+      const occupied = interactiveFrames.some((frame) => {
+        const memory = frame.userData.memory;
+        return memory?.room === room &&
+          memory.side === side &&
+          Math.abs((memory.zOffset ?? 0) - zOffset) < 1.25;
+      });
+
+      if (!occupied) return { room, side, zOffset };
+    }
+  }
+
+  return null;
 }
 
 async function restoreUploadedMemories() {
@@ -849,31 +931,45 @@ async function restoreUploadedMemories() {
 
     for (const memory of memories) {
       const imageUrl = URL.createObjectURL(memory.file);
+      objectUrls.push(imageUrl);
 
       try {
         const texture = await loadTexture(imageUrl);
         photoTextures.push(texture);
 
+        const placement = getNextUploadedPlacement();
+        if (!placement) {
+          texture.dispose();
+          photoTextures.pop();
+          URL.revokeObjectURL(imageUrl);
+          objectUrls.pop();
+          updateToast("The gallery is full. Remove a memory before adding more.");
+          break;
+        }
+
         createPhotoFrame({
           texture,
           title: memory.title,
           description: memory.description,
-          room: 3,
+          room: placement.room,
           category: "uploaded",
-          side: interactiveFrames.length % 2 === 0 ? "left" : "right",
-          zOffset: (interactiveFrames.length % 3 - 1) * 3,
+          side: placement.side,
+          zOffset: placement.zOffset,
           imageUrl
         });
       } catch (error) {
         console.warn("Could not restore uploaded photo:", error);
+        URL.revokeObjectURL(imageUrl);
+        objectUrls.pop();
       }
     }
 
     if (memories.length) {
-      updateToast(`${memories.length} saved memories restored 💗`);
+      updateToast(`${memories.length} saved memories checked 💗`);
     }
   } catch (error) {
     console.warn("Saved memories could not be restored:", error);
+    updateToast("Saved photos could not be restored in this browser.");
   }
 }
 
@@ -887,38 +983,52 @@ async function uploadPhotos(files) {
     return;
   }
 
+  let addedCount = 0;
+
   for (const file of validFiles) {
+    const placement = getNextUploadedPlacement();
+    if (!placement) {
+      updateToast("The gallery is full. It can hold up to 40 photographs.");
+      break;
+    }
+
     const title = file.name
       .replace(/\.[^/.]+$/, "")
       .replace(/[-_]/g, " ")
       .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
+    const imageUrl = URL.createObjectURL(file);
+
     try {
+      const texture = await loadTexture(imageUrl);
       await saveUploadedMemory(file, title);
 
-      const imageUrl = URL.createObjectURL(file);
-      const texture = await loadTexture(imageUrl);
-
       photoTextures.push(texture);
+      objectUrls.push(imageUrl);
 
       createPhotoFrame({
         texture,
         title,
         description: "A memory added to this little gallery.",
-        room: 3,
+        room: placement.room,
         category: "uploaded",
-        side: interactiveFrames.length % 2 === 0 ? "left" : "right",
-        zOffset: (interactiveFrames.length % 3 - 1) * 3,
+        side: placement.side,
+        zOffset: placement.zOffset,
         imageUrl
       });
+
+      addedCount++;
     } catch (error) {
       console.error("Upload failed:", error);
-      updateToast("A photo could not be added. Try a smaller image.");
+      URL.revokeObjectURL(imageUrl);
+      updateToast("A photo could not be added. Check storage space and try again.");
     }
   }
 
-  updateToast(`${validFiles.length} photo(s) added to your gallery 💗`);
-  updateProgress();
+  if (addedCount) {
+    updateToast(`${addedCount} photo(s) added to your gallery 💗`);
+    updateProgress();
+  }
 }
 
 uploadButton?.addEventListener("click", () => {
@@ -1003,7 +1113,9 @@ const KEY_MAP = {
 
 function setMovementKey(event, isPressed) {
   const action = KEY_MAP[event.code];
-  if (action) movement[action] = isPressed;
+  if (!action) return;
+  event.preventDefault();
+  movement[action] = isPressed;
 }
 
 document.addEventListener("keydown", (event) => setMovementKey(event, true));
@@ -1016,10 +1128,17 @@ controls.addEventListener("lock", () => {
 
 controls.addEventListener("unlock", () => {
   isEntering = false;
+  Object.keys(movement).forEach((key) => { movement[key] = false; });
+  velocity.set(0, 0, 0);
 
   if (!modalOpen) {
-    updateToast("Click the gallery to continue exploring.");
+    updateToast("Mouse released. Click the gallery to continue exploring.");
   }
+});
+
+document.addEventListener("pointerlockerror", () => {
+  isEntering = false;
+  updateToast("Mouse lock was blocked. Check browser permissions and try again.");
 });
 
 enterButton?.addEventListener("click", () => {
@@ -1054,7 +1173,7 @@ renderer.domElement.addEventListener("click", () => {
    AMBIENT SOUND
 ========================================================= */
 
-function startAmbientSound() {
+async function startAmbientSound() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 
   if (!AudioContextClass) {
@@ -1091,7 +1210,12 @@ function startAmbientSound() {
     });
   }
 
-  audioContext.resume();
+  try {
+    await audioContext.resume();
+  } catch (error) {
+    updateToast("The browser blocked audio playback. Try the sound button again.");
+    return;
+  }
 
   masterGain.gain.cancelScheduledValues(audioContext.currentTime);
   masterGain.gain.setTargetAtTime(0.12, audioContext.currentTime, 1.2);
@@ -1124,7 +1248,10 @@ soundButton?.addEventListener("click", () => {
   if (soundEnabled) {
     stopAmbientSound();
   } else {
-    startAmbientSound();
+    startAmbientSound().catch((error) => {
+      console.error("Ambient audio could not start:", error);
+      updateToast("Ambient audio could not start in this browser.");
+    });
   }
 });
 
@@ -1197,7 +1324,8 @@ function updateFrameHover() {
 function updateMovement(delta) {
   if (!controls.isLocked || modalOpen) return;
 
-  const speed = movement.sprint ? 11 : 6;
+  // Faster default walking, with a stronger sprint boost.
+  const speed = movement.sprint ? 17 : 10;
 
   velocity.x -= velocity.x * 10 * delta;
   velocity.z -= velocity.z * 10 * delta;
@@ -1286,6 +1414,9 @@ window.addEventListener("resize", () => {
 
 window.addEventListener("beforeunload", () => {
   photoTextures.forEach((texture) => texture.dispose());
+  objectUrls.forEach((url) => URL.revokeObjectURL(url));
+  database?.close();
+  renderer.dispose();
 });
 
 /* =========================================================
