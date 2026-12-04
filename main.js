@@ -1324,7 +1324,8 @@ function updateFrameHover() {
 function updateMovement(delta) {
   if (!controls.isLocked || modalOpen) return;
 
-  const speed = movement.sprint ? 11 : 6;
+  // Faster default walking, with a stronger sprint boost.
+  const speed = movement.sprint ? 17 : 10;
 
   velocity.x -= velocity.x * 10 * delta;
   velocity.z -= velocity.z * 10 * delta;
